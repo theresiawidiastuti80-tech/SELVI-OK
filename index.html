@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ujian Perangkat Desa - Desa Sidoharjo</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .hidden { display: none; }
+        body { background-color: #f3f4f6; }
+    </style>
+</head>
+<body class="min-h-screen font-sans antialiased text-gray-900">
+
+    <div id="app" class="max-w-4xl mx-auto p-4 md:p-8">
+        <!-- Login Screen -->
+        <div id="login-screen" class="bg-white p-8 rounded-xl shadow-lg mt-10">
+            <h1 class="text-2xl font-bold text-center mb-6">Login Ujian Perangkat Desa</h1>
+            <p class="text-center text-gray-600 mb-6">Desa Sidoharjo, Kecamatan Sruweng</p>
+            <div class="space-y-4">
+                <select id="user-select" class="w-full p-3 border rounded-lg">
+                    <option value="">Pilih Nama Peserta...</option>
+                    <option value="SITI SURYANINGSIH">SITI SURYANINGSIH</option>
+                    <option value="SHINTA YULI PRIYANTI">SHINTA YULI PRIYANTI</option>
+                    <option value="AFRIN HENDRIYANTO">AFRIN HENDRIYANTO</option>
+                    <option value="IRMA DWI APRIATI">IRMA DWI APRIATI</option>
+                    <option value="ASTRID TITIS PANGESTI">ASTRID TITIS PANGESTI</option>
+                    <option value="AGUS MUNTAHA KHASANI">AGUS MUNTAHA KHASANI</option>
+                    <option value="ISTI QOMALASARI">ISTI QOMALASARI</option>
+                    <option value="PUTRI DIAN SETIORINI">PUTRI DIAN SETIORINI</option>
+                    <option value="ADMIN">ADMIN PANEL</option>
+                </select>
+                <input type="password" id="password" placeholder="Password" class="w-full p-3 border rounded-lg">
+                <button onclick="login()" class="w-full bg-blue-600 text-white p-3 rounded-lg font-bold hover:bg-blue-700">Masuk</button>
+            </div>
+        </div>
+
+        <div id="exam-screen" class="hidden">
+            <div class="flex justify-between items-center mb-6 bg-white p-4 rounded-lg shadow">
+                <h2 id="participant-name" class="font-bold"></h2>
+                <div id="timer" class="font-mono text-xl text-red-600">90:00</div>
+                <button onclick="toggleFullscreen()" class="bg-gray-200 px-4 py-2 rounded">Fullscreen</button>
+            </div>
+            <div id="question-container" class="space-y-6"></div>
+            <button onclick="submitExam()" class="mt-8 w-full bg-green-600 text-white p-4 rounded-lg font-bold hover:bg-green-700">Selesai Ujian</button>
+        </div>
+
+        <div id="admin-screen" class="hidden bg-white p-8 rounded-xl shadow-lg mt-10">
+            <h2 class="text-2xl font-bold mb-6">Panel Admin - Hasil Ujian</h2>
+            <table class="w-full border-collapse border mb-6">
+                <thead><tr class="bg-gray-100"><th class="border p-2">Nama</th><th class="border p-2">Skor</th><th class="border p-2">Status</th></tr></thead>
+                <tbody id="results-table"></tbody>
+            </table>
+            <button onclick="exportCSV()" class="bg-purple-600 text-white px-6 py-2 rounded">Export ke Excel (CSV)</button>
+            <button onclick="location.reload()" class="bg-gray-600 text-white px-6 py-2 rounded ml-2">Logout</button>
+        </div>
+    </div>
+
+    <script>
+        const allQuestions = [
+            {q: "Pancasila disahkan sebagai dasar negara pada tanggal...", options: ["1 Juni 1945", "18 Agustus 1945", "17 Agustus 1945", "22 Juni 1945"], a: "18 Agustus 1945"},
+            {q: "Rumusan Pancasila yang sah tercantum dalam...", options: ["Piagam Jakarta", "Pembukaan UUD 1945 Alinea IV", "Batang Tubuh UUD 1945", "Dekrit Presiden"], a: "Pembukaan UUD 1945 Alinea IV"},
+            {q: "Tindakan memperlakukan warga secara adil tanpa memandang status sosial adalah sila ke...", options: ["2", "3", "4", "5"], a: "5"},
+            {q: "Dana yang bersumber dari APBN untuk Desa dinamakan...", options: ["ADD", "Dana Desa (DD)", "PADes", "Bantuan Kabupaten"], a: "Dana Desa (DD)"},
+            {q: "Masa jabatan Kepala Desa dalam satu periode adalah...", options: ["5 tahun", "6 tahun", "8 tahun", "9 tahun"], a: "8 tahun"}
+        ];
+
+        let currentUser = null;
+        let timer = 90 * 60;
+        let timerInterval;
+
+        function login() {
+            const user = document.getElementById('user-select').value;
+            const pass = document.getElementById('password').value;
+            if(!user) return alert("Pilih nama!");
+            
+            if(user === "ADMIN") {
+                if(pass !== "admin") return alert("Password Salah");
+                document.getElementById('login-screen').classList.add('hidden');
+                document.getElementById('admin-screen').classList.remove('hidden');
+                renderResults();
+                return;
+            }
+
+            const data = JSON.parse(localStorage.getItem(user) || '{"finished": false, "score": 0}');
+            if(data.finished) return alert("Anda sudah mengerjakan ujian!");
+            
+            currentUser = user;
+            document.getElementById('login-screen').classList.add('hidden');
+            document.getElementById('exam-screen').classList.remove('hidden');
+            document.getElementById('participant-name').innerText = "Peserta: " + user;
+            startExam();
+        }
+
+        function startExam() {
+            const container = document.getElementById('question-container');
+            allQuestions.forEach((item, index) => {
+                const div = document.createElement('div');
+                div.className = "bg-white p-6 rounded-lg shadow";
+                div.innerHTML = `<p class="font-semibold mb-3">${index+1}. ${item.q}</p>` + 
+                    item.options.map(opt => `<label class="block p-2 hover:bg-gray-50 rounded"><input type="radio" name="q${index}" value="${opt}"> ${opt}</label>`).join('');
+                container.appendChild(div);
+            });
+
+            timerInterval = setInterval(() => {
+                timer--;
+                const min = Math.floor(timer/60);
+                const sec = timer % 60;
+                document.getElementById('timer').innerText = `${min}:${sec < 10 ? '0'+sec : sec}`;
+                if(timer <= 0) submitExam();
+            }, 1000);
+        }
+
+        function submitExam() {
+            clearInterval(timerInterval);
+            let score = 0;
+            allQuestions.forEach((item, index) => {
+                const selected = document.querySelector(`input[name="q${index}"]:checked`);
+                if(selected && selected.value === item.a) score += (100 / allQuestions.length);
+            });
+            localStorage.setItem(currentUser, JSON.stringify({finished: true, score: Math.round(score)}));
+            alert("Ujian selesai! Skor Anda: " + Math.round(score));
+            location.reload();
+        }
+
+        function toggleFullscreen() {
+            if (!document.fullscreenElement) document.documentElement.requestFullscreen();
+            else document.exitFullscreen();
+        }
+
+        function renderResults() {
+            const table = document.getElementById('results-table');
+            const users = ["SITI SURYANINGSIH", "SHINTA YULI PRIYANTI", "AFRIN HENDRIYANTO", "IRMA DWI APRIATI", "ASTRID TITIS PANGESTI", "AGUS MUNTAHA KHASANI", "ISTI QOMALASARI", "PUTRI DIAN SETIORINI"];
+            users.forEach(u => {
+                const data = JSON.parse(localStorage.getItem(u) || '{"finished": false, "score": 0}');
+                table.innerHTML += `<tr><td class="border p-2">${u}</td><td class="border p-2">${data.score}</td><td class="border p-2">${data.finished ? 'Selesai' : 'Belum'}</td></tr>`;
+            });
+        }
+
+        function exportCSV() {
+            let csv = "Nama,Skor,Status\n";
+            const users = ["SITI SURYANINGSIH", "SHINTA YULI PRIYANTI", "AFRIN HENDRIYANTO", "IRMA DWI APRIATI", "ASTRID TITIS PANGESTI", "AGUS MUNTAHA KHASANI", "ISTI QOMALASARI", "PUTRI DIAN SETIORINI"];
+            users.forEach(u => {
+                const data = JSON.parse(localStorage.getItem(u) || '{"finished": false, "score": 0}');
+                csv += `${u},${data.score},${data.finished ? 'Selesai' : 'Belum'}\n`;
+            });
+            const blob = new Blob([csv], { type: 'text/csv' });
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'Hasil_Ujian_Perangkat_Desa.csv';
+            a.click();
+        }
+    </script>
+</body>
+</html>
